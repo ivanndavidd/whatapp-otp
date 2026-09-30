@@ -281,7 +281,7 @@ class OtpNotificationListener : NotificationListenerService() {
 
                 Log.d(
                     TAG,
-                    "Forwarded → HTTP $code | Device: $deviceId | Phone: $matchedPhone"
+                    "Forwarded → HTTP $code | Device: $deviceId | Phone: ${maskPhone(matchedPhone)}"
                 )
                 conn.disconnect()
             } catch (e: Exception) {
@@ -292,6 +292,25 @@ class OtpNotificationListener : NotificationListenerService() {
                 )
             }
         }
+    }
+
+    /**
+     * Menyamarkan nomor HP sebelum ditulis ke logcat.
+     *
+     * Logcat bisa dibaca lewat USB debugging dan ikut masuk ke bug report,
+     * jadi nomor lengkap tidak boleh muncul di sana. Empat digit awal dan
+     * tiga digit akhir cukup untuk membedakan SIM saat debugging.
+     *
+     * Contoh: 081234567890 → 0812*****890
+     */
+    private fun maskPhone(phone: String): String {
+        if (phone.length <= 7) {
+            return "*".repeat(phone.length)
+        }
+
+        return phone.take(4) +
+            "*".repeat(phone.length - 7) +
+            phone.takeLast(3)
     }
 
     private fun buildCanonicalData(
