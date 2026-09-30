@@ -214,21 +214,15 @@ Contoh:
 https://otp.example.com/dangerously-skip-login/ingest
 ```
 
-atau untuk server lokal:
-
-```text
-http://192.168.1.10:3000/dangerously-skip-login/ingest
-```
+URL harus diawali `https://`; URL `http://` ditolak saat disimpan dan saat
+mengirim. Build debug boleh memakai `http://10.0.2.2:3000/...` untuk emulator AVD.
 
 Jika menggunakan HP fisik, **jangan gunakan `10.0.2.2`**.
 
 Alamat `10.0.2.2` digunakan oleh Android Emulator/AVD untuk mengakses host machine.
 
-Untuk HP fisik, gunakan IP address komputer/server yang dapat dijangkau melalui jaringan, misalnya:
-
-```text
-192.168.1.10
-```
+Untuk HP fisik, gunakan hostname HTTPS server ingest yang dapat dijangkau dari
+jaringan HP tersebut (IP LAN lewat HTTP tidak diterima).
 
 Path berikut wajib digunakan:
 

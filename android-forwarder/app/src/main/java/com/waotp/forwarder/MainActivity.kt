@@ -422,6 +422,39 @@ class MainActivity : AppCompatActivity() {
             }
 
             /*
+             * Server URL wajib https.
+             *
+             * Request ingest membawa isi pesan, kode OTP, dan signature
+             * device. Lewat http, siapa pun di jaringan yang sama bisa
+             * membacanya. http hanya diterima di build debug untuk host
+             * emulator (lihat OtpNotificationListener.isAllowedIngestUrl).
+             */
+            val resolvedServerUrl =
+                OtpNotificationListener.resolveIngestUrl(
+                    urlInput.text.toString()
+                )
+
+            if (!OtpNotificationListener.isAllowedIngestUrl(
+                    resolvedServerUrl,
+                    OtpNotificationListener.isDebuggable(this)
+                )
+            ) {
+
+                urlInput.error =
+                    "Server URL harus diawali https://"
+
+                urlInput.requestFocus()
+
+                Toast.makeText(
+                    this,
+                    "Error: Server URL harus memakai https://",
+                    Toast.LENGTH_LONG
+                ).show()
+
+                return@setOnClickListener
+            }
+
+            /*
              * Simpan seluruh konfigurasi ke SharedPreferences.
              *
              * Konfigurasi ini nantinya dibaca kembali oleh
@@ -432,9 +465,7 @@ class MainActivity : AppCompatActivity() {
                 // Server endpoint yang digunakan untuk mengirim OTP
                 .putString(
                     "server_url",
-                    OtpNotificationListener.resolveIngestUrl(
-                        urlInput.text.toString()
-                    )
+                    resolvedServerUrl
                 )
 
                 // Nomor telepon yang digunakan pada SIM 1

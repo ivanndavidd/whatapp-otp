@@ -136,21 +136,16 @@ Server URL harus menunjuk ke endpoint:
 /dangerously-skip-login/ingest
 ```
 
-Contoh HTTP untuk testing di jaringan lokal:
-
-```text
-http://192.168.1.10:3000/dangerously-skip-login/ingest
-```
-
-Contoh HTTPS untuk server produksi:
+Server URL **wajib HTTPS**:
 
 ```text
 https://otp.example.com/dangerously-skip-login/ingest
 ```
 
-Berkat konfigurasi Network Security, HTTP dapat digunakan untuk testing di jaringan lokal.
-
-> Untuk production, gunakan HTTPS.
+Aplikasi menolak URL `http://`, termasuk IP lokal seperti `http://192.168.1.10:3000`.
+Request ingest membawa isi pesan dan kode OTP; lewat HTTP, siapa pun di jaringan yang
+sama bisa membacanya. Satu-satunya pengecualian: build **debug** boleh memakai HTTP ke
+host emulator AVD (`10.0.2.2`, `localhost`, `127.0.0.1`) untuk pengembangan.
 
 ### Android Emulator
 

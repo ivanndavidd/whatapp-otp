@@ -1,6 +1,8 @@
 package com.waotp.forwarder
 
 import android.app.Notification
+import android.content.Context
+import android.content.pm.ApplicationInfo
 import android.os.Build
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
@@ -8,6 +10,7 @@ import android.util.Log
 import org.json.JSONObject
 import java.io.OutputStream
 import java.net.HttpURLConnection
+import java.net.URI
 import java.net.URL
 import java.security.KeyFactory
 import java.security.PrivateKey
@@ -121,6 +124,17 @@ class OtpNotificationListener : NotificationListenerService() {
         val serverUrl = resolveIngestUrl(storedUrl)
 
         if (serverUrl.isEmpty()) return
+
+        // Diperiksa lagi di sini, bukan hanya di layar konfigurasi: nilai lama
+        // yang tersimpan sebelum aturan https, atau prefs yang diubah lewat ADB,
+        // tidak pernah melewati validasi di MainActivity.
+        if (!isAllowedIngestUrl(serverUrl, isDebuggable(this))) {
+            Log.w(
+                TAG,
+                "Forward dibatalkan: Server URL bukan https"
+            )
+            return
+        }
 
         // DEVICE CREDENTIAL
         val deviceId =
@@ -413,6 +427,55 @@ class OtpNotificationListener : NotificationListenerService() {
          * jadi memeriksa path lama lebih dulu akan menghasilkan
          * `/dangerously-skip-login/dangerously-skip-login/ingest`.
          */
+        /**
+         * Host yang boleh dihubungi lewat http, dan hanya di build debug:
+         * alamat host dari dalam emulator Android Studio (AVD). Harus sama
+         * dengan domain-config di src/debug/res/xml/network_security_config.xml.
+         */
+        private val DEV_CLEARTEXT_HOSTS =
+            setOf(
+                "10.0.2.2",
+                "localhost",
+                "127.0.0.1"
+            )
+
+        fun isDebuggable(
+            context: Context
+        ): Boolean =
+            (context.applicationInfo.flags and
+                ApplicationInfo.FLAG_DEBUGGABLE) != 0
+
+        /**
+         * Server URL hanya diterima bila https.
+         *
+         * Pengecualian satu-satunya: http ke host emulator pada build
+         * debug, supaya pengembangan di AVD tetap jalan. APK debug yang
+         * terpasang di perangkat produksi tetap tidak bisa mengirim http
+         * ke host lain.
+         */
+        fun isAllowedIngestUrl(
+            url: String,
+            debuggable: Boolean
+        ): Boolean {
+            val uri =
+                try {
+                    URI(url)
+                } catch (e: Exception) {
+                    return false
+                }
+
+            val scheme = uri.scheme?.lowercase()
+            val host = uri.host?.lowercase() ?: return false
+
+            if (scheme == "https") {
+                return true
+            }
+
+            return scheme == "http" &&
+                debuggable &&
+                host in DEV_CLEARTEXT_HOSTS
+        }
+
         fun resolveIngestUrl(
             rawUrl: String
         ): String {
