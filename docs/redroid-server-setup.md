@@ -75,11 +75,11 @@ echo "options binder_linux devices=binder,hwbinder,vndbinder" | sudo tee /etc/mo
 ```bash
 docker pull redroid/redroid:13.0.0-latest
 
-# Container untuk nomor pertama, expose adb di port 5555
+# Container untuk nomor pertama, adb di port 5555 — HANYA di loopback
 docker run -itd --rm --privileged \
   --name redroid-1 \
   -v ~/redroid-data/1:/data \
-  -p 5555:5555 \
+  -p 127.0.0.1:5555:5555 \
   redroid/redroid:13.0.0-latest \
   androidboot.redroid_width=720 \
   androidboot.redroid_height=1280 \
@@ -88,6 +88,12 @@ docker run -itd --rm --privileged \
 
 - `-v ~/redroid-data/1:/data` → storage persisten per nomor (auth WA tersimpan).
 - `--privileged` → akses binder. (Bisa diperketat dengan device mapping spesifik.)
+- `-p 127.0.0.1:5555:5555` → adb **hanya** bisa dijangkau dari server itu sendiri.
+  Jangan pakai `-p 5555:5555`: Docker mem-bind-nya ke `0.0.0.0`, dan `adbd` di
+  redroid berjalan sebagai root **tanpa** otorisasi kunci RSA. Siapa pun yang bisa
+  menjangkau port itu mendapat shell root di Android toko — sesi WhatsApp, private
+  key forwarder, dan Server URL-nya. Untuk akses dari mesin lain, pakai SSH tunnel
+  (`ssh -L 5555:127.0.0.1:5555 user@server`), bukan membuka port.
 
 Connect adb dari server:
 ```bash
@@ -102,7 +108,13 @@ adb devices    # harus muncul localhost:5555  device
 redroid **tidak punya Play Store**, jadi install via APK (sideload):
 
 ```bash
-# WhatsApp Business APK (unduh dari sumber resmi/mirror tepercaya, cocokkan ABI x86_64)
+# WhatsApp Business APK (unduh dari sumber resmi, cocokkan ABI x86_64).
+# WAJIB verifikasi sertifikat penandatangan SEBELUM install — APK dari mirror
+# yang dimodifikasi memberi pembuatnya akses penuh ke sesi WhatsApp toko.
+apksigner verify --print-certs whatsapp-business.apk
+#   → "Signer #1 certificate DN" harus WhatsApp Inc., dan SHA-256 digest
+#     sertifikatnya harus sama dengan APK WhatsApp resmi yang sudah diketahui.
+#     Kalau berbeda atau verifikasi gagal: JANGAN install.
 adb -s localhost:5555 install whatsapp-business.apk
 
 # Forwarder APK (hasil build Android Studio)
@@ -143,10 +155,12 @@ isi Server URL / Nomor / Token, aktifkan Notification Access.
 >   com.waotp.forwarder/com.waotp.forwarder.OtpNotificationListener
 > ```
 
-**Server URL di server Linux:** karena Ingest Server jalan di host yang sama,
-gunakan IP host yang dijangkau container (mis.
-`http://172.17.0.1:3000/dangerously-skip-login/ingest`
-— gateway docker bridge — atau IP LAN server). BUKAN `10.0.2.2` (itu khusus AVD).
+**Server URL di server Linux:** forwarder hanya menerima URL `https://`. Isi dengan
+hostname publik endpoint ingest, mis.
+`https://<host-ingest>/dangerously-skip-login/ingest`. Alamat `http://` (termasuk
+`http://172.17.0.1:3000/...` di bridge Docker) ditolak aplikasi: request ingest
+membawa isi pesan dan OTP, dan container lain di bridge yang sama bisa menyadapnya.
+HTTP hanya diizinkan di build debug untuk host AVD `10.0.2.2`.
 
 ---
 
@@ -160,7 +174,7 @@ for i in $(seq 1 10); do
   docker run -itd --rm --privileged \
     --name redroid-$i \
     -v ~/redroid-data/$i:/data \
-    -p $port:5555 \
+    -p 127.0.0.1:$port:5555 \
     redroid/redroid:13.0.0-latest \
     androidboot.redroid_width=720 androidboot.redroid_height=1280 androidboot.redroid_dpi=320
   adb connect localhost:$port

@@ -1,16 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <network-security-config>
     <!--
-      Izinkan HTTP polos (cleartext) untuk SEMUA host.
+      HTTP polos (cleartext) DITOLAK untuk semua host.
 
-      Alasan: server URL berbeda per lingkungan tanpa harus rebuild APK:
-        - AVD (Android Studio)  : http://10.0.2.2:3000/dangerously-skip-login/ingest
-        - redroid (server Linux): http://172.17.0.1:3000/dangerously-skip-login/ingest
-                                  atau IP LAN server
+      Request ingest membawa isi pesan, kode OTP, dan signature device.
+      Lewat HTTP, siapa pun di jaringan yang sama (Wi-Fi toko, LAN, bridge
+      Docker) bisa membaca dan merekamnya. Endpoint ingest produksi dilayani
+      lewat HTTPS.
 
-      ⚠️  PRODUKSI: ganti komunikasi ke HTTPS dan SET base-config
-          cleartextTrafficPermitted="false". Cleartext hanya untuk
-          jaringan internal/terkontrol (container ↔ host).
+      Build debug memakai berkas pengganti di
+      src/debug/res/xml/network_security_config.xml yang mengizinkan HTTP
+      hanya ke host emulator.
     -->
-    <base-config cleartextTrafficPermitted="true" />
+    <base-config cleartextTrafficPermitted="false" />
 </network-security-config>
