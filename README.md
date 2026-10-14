@@ -327,37 +327,11 @@ Untuk production:
 
 Android tidak dapat menjalankan dua akun WhatsApp independen dalam satu instance dengan cara yang sama seperti dua device terpisah.
 
-Untuk skala besar, misalnya puluhan nomor, gunakan **redroid** (Android di Docker) pada server Linux.
+Setiap nomor dijalankan di **HP fisik** sendiri. Android-in-Docker (redroid) tidak lagi didukung:
+container-nya membutuhkan `--privileged` dan `adbd` root tanpa otorisasi, sehingga satu celah di
+host membuka sesi WhatsApp seluruh toko.
 
-Arsitektur:
-
-```text
-Linux Server
-│
-├── redroid instance 1
-│   └── WhatsApp + OTP Forwarder
-│
-├── redroid instance 2
-│   └── WhatsApp + OTP Forwarder
-│
-├── redroid instance 3
-│   └── WhatsApp + OTP Forwarder
-│
-└── ...
-        │
-        ▼
-   OTP Webportal
-```
-
-Aplikasi forwarder dan ingest server tidak perlu diubah secara fundamental. Setiap Android instance tetap mempunyai Device ID dan key pair masing-masing.
-
-Lihat:
-
-```text
-docs/redroid-server-setup.md
-```
-
-untuk konfigurasi redroid.
+Setiap HP mempunyai Device ID dan key pair masing-masing, didaftarkan lewat Kelola Perangkat.
 
 ---
 
@@ -385,9 +359,6 @@ whatapp-otp/
 │   │   └── build.gradle
 │   │
 │   └── README.md
-│
-├── docs/
-│   └── redroid-server-setup.md
 │
 └── README.md
 ```
