@@ -144,20 +144,8 @@ https://otp.example.com/dangerously-skip-login/ingest
 
 Aplikasi menolak URL `http://`, termasuk IP lokal seperti `http://192.168.1.10:3000`.
 Request ingest membawa isi pesan dan kode OTP; lewat HTTP, siapa pun di jaringan yang
-sama bisa membacanya. Satu-satunya pengecualian: build **debug** boleh memakai HTTP ke
-host emulator AVD (`10.0.2.2`, `localhost`, `127.0.0.1`) untuk pengembangan.
-
-### Android Emulator
-
-Jangan menggunakan:
-
-```text
-http://10.0.2.2:3000
-```
-
-pada HP fisik.
-
-`10.0.2.2` adalah alamat khusus Android Emulator AVD untuk mengakses `localhost` komputer host.
+sama bisa membacanya. Tidak ada pengecualian, termasuk build debug dan emulator:
+untuk pengembangan, pakai backend yang sudah https.
 
 ---
 

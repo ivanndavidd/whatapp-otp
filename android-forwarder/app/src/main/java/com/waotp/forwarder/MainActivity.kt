@@ -400,8 +400,7 @@ class MainActivity : AppCompatActivity() {
                         )
 
                     if (!OtpNotificationListener.isAllowedIngestUrl(
-                            scannedServerUrl,
-                            OtpNotificationListener.isDebuggable(this)
+                            scannedServerUrl
                         )
                     ) {
 
@@ -597,8 +596,8 @@ class MainActivity : AppCompatActivity() {
              *
              * Request ingest membawa isi pesan, kode OTP, dan signature
              * device. Lewat http, siapa pun di jaringan yang sama bisa
-             * membacanya. http hanya diterima di build debug untuk host
-             * emulator (lihat OtpNotificationListener.isAllowedIngestUrl).
+             * membacanya. Hanya https yang diterima
+             * (lihat OtpNotificationListener.isAllowedIngestUrl).
              */
             val resolvedServerUrl =
                 OtpNotificationListener.resolveIngestUrl(
@@ -606,8 +605,7 @@ class MainActivity : AppCompatActivity() {
                 )
 
             if (!OtpNotificationListener.isAllowedIngestUrl(
-                    resolvedServerUrl,
-                    OtpNotificationListener.isDebuggable(this)
+                    resolvedServerUrl
                 )
             ) {
 
