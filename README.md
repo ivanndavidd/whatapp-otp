@@ -327,9 +327,8 @@ Untuk production:
 
 Android tidak dapat menjalankan dua akun WhatsApp independen dalam satu instance dengan cara yang sama seperti dua device terpisah.
 
-Setiap nomor dijalankan di **HP fisik** sendiri. Android-in-Docker (redroid) tidak lagi didukung:
-container-nya membutuhkan `--privileged` dan `adbd` root tanpa otorisasi, sehingga satu celah di
-host membuka sesi WhatsApp seluruh toko.
+Setiap nomor dijalankan di **HP fisik** sendiri. Menjalankan Android di dalam container tidak
+didukung dan tidak boleh di-deploy.
 
 Setiap HP mempunyai Device ID dan key pair masing-masing, didaftarkan lewat Kelola Perangkat.
 
