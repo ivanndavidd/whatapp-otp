@@ -15,3 +15,6 @@ android-forwarder/local.properties
 android-forwarder/.gradle/
 android-forwarder/build/
 android-forwarder/app/build/
+
+# Dokumen PDF — turunan dari docs/*.md, dibuat ulang saat akan dibagikan
+docs/*.pdf

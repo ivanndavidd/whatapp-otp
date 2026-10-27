@@ -2,11 +2,13 @@
 
 Aplikasi Android berbasis `NotificationListenerService` yang bertugas menangkap notifikasi OTP yang masuk ke perangkat Android, baik dari WhatsApp, WhatsApp Business, maupun SMS, lalu meneruskannya ke Ingest Server terpusat.
 
+> Alur pemasangan, pairing, dan forwarding beserta diagram sequence: [docs/USER-FLOW.md](docs/USER-FLOW.md).
+
 ## Latar Belakang & Arsitektur
 
 WhatsApp dan SMS hanya menampilkan pesan OTP tertentu secara lengkap pada **primary device**. Karena itu, aplikasi ini menggunakan satu jalur: membaca notifikasi WhatsApp/SMS pada perangkat Android utama dan meneruskannya ke Ingest Server.
 
-Solusinya adalah menjadikan HP atau emulator Android yang kita kontrol sebagai **primary device**, lalu membaca OTP dari notifikasi perangkat tersebut.
+Solusinya adalah menjadikan HP Android fisik yang kita kontrol sebagai **primary device**, lalu membaca OTP dari notifikasi perangkat tersebut.
 
 ```text
 ┌─ Android device (primary device) ────────────────┐
@@ -327,6 +329,9 @@ Setiap HP mempunyai Device ID dan key pair masing-masing, didaftarkan lewat Kelo
 ```text
 whatapp-otp/
 
+├── docs/
+│   └── USER-FLOW.md   ← alur penggunaan + diagram sequence
+│
 ├── android-forwarder/
 │   ├── app/
 │   │   ├── src/main/
