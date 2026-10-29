@@ -49,10 +49,21 @@ class MainActivity : AppCompatActivity() {
      */
     private var internalNavigation = false
 
+    /*
+     * true selama layar PIN sistem sedang terbuka dan hasilnya belum
+     * diterima. Saat layar PIN ditutup, Android memanggil onRestart LEBIH
+     * DULU daripada callback hasilnya; tanpa penanda ini onRestart melihat
+     * unlocked=false lalu membuka layar PIN lagi, dan PIN yang benar tidak
+     * pernah membuka form.
+     */
+    private var awaitingUnlock = false
+
     private val unlockLauncher =
         registerForActivityResult(
             ActivityResultContracts.StartActivityForResult()
         ) { result ->
+            awaitingUnlock = false
+
             if (result.resultCode == RESULT_OK) {
                 unlocked = true
                 showConfigForm()
@@ -71,8 +82,18 @@ class MainActivity : AppCompatActivity() {
                 false
             ) ?: false
 
+        awaitingUnlock =
+            savedInstanceState?.getBoolean(
+                KEY_AWAITING_UNLOCK,
+                false
+            ) ?: false
+
         if (unlocked) {
             showConfigForm()
+        } else if (awaitingUnlock) {
+            // Layar PIN masih terbuka (mis. layar diputar saat PIN diminta);
+            // hasilnya tetap dikirim ke instance ini, jadi jangan minta lagi.
+            setContentView(View(this))
         } else {
             requestUnlock()
         }
@@ -83,6 +104,10 @@ class MainActivity : AppCompatActivity() {
         outState.putBoolean(
             KEY_UNLOCKED,
             unlocked
+        )
+        outState.putBoolean(
+            KEY_AWAITING_UNLOCK,
+            awaitingUnlock
         )
     }
 
@@ -98,7 +123,7 @@ class MainActivity : AppCompatActivity() {
         super.onRestart()
         internalNavigation = false
 
-        if (!unlocked) {
+        if (!unlocked && !awaitingUnlock) {
             requestUnlock()
         }
     }
@@ -111,6 +136,8 @@ class MainActivity : AppCompatActivity() {
      * begitu saja berarti celahnya tetap ada.
      */
     private fun requestUnlock() {
+
+        if (awaitingUnlock) return
 
         // Sembunyikan form selama menunggu konfirmasi.
         setContentView(
@@ -154,6 +181,7 @@ class MainActivity : AppCompatActivity() {
             return
         }
 
+        awaitingUnlock = true
         unlockLauncher.launch(intent)
     }
 
@@ -804,5 +832,6 @@ class MainActivity : AppCompatActivity() {
 
     companion object {
         private const val KEY_UNLOCKED = "unlocked"
+        private const val KEY_AWAITING_UNLOCK = "awaiting_unlock"
     }
 }
