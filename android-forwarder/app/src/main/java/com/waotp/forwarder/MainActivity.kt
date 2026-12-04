@@ -1,12 +1,16 @@
 package com.waotp.forwarder
 
+import android.app.KeyguardManager
 import android.content.Intent
 import android.os.Bundle
 import android.provider.Settings
+import android.view.View
 import android.widget.Button
 import android.widget.EditText
 import android.widget.RadioGroup
 import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import com.waotp.scanner.QRCodeScanner
 
@@ -26,8 +30,162 @@ import com.waotp.scanner.QRCodeScanner
  */
 class MainActivity : AppCompatActivity() {
 
+    /*
+     * Layar konfigurasi dikunci dengan kunci layar HP (Finding 6).
+     *
+     * Siapa pun yang memegang HP toko bisa membuka aplikasi ini. Tanpa
+     * kunci, dia bisa mengganti Server URL atau memasang ulang pairing
+     * dari QR buatannya sendiri, lalu seluruh OTP toko itu mengalir ke
+     * server lain tanpa ada yang tahu. Karena itu form hanya ditampilkan
+     * setelah PIN/pola/sandi HP dikonfirmasi, dan dikunci lagi setiap kali
+     * aplikasi ditinggalkan.
+     */
+    private var unlocked = false
+
+    /*
+     * true saat layar ini sendiri membuka activity lain (scanner QR,
+     * pengaturan Notification Access). Kembali dari sana tidak perlu
+     * konfirmasi ulang.
+     */
+    private var internalNavigation = false
+
+    /*
+     * true selama layar PIN sistem sedang terbuka dan hasilnya belum
+     * diterima. Saat layar PIN ditutup, Android memanggil onRestart LEBIH
+     * DULU daripada callback hasilnya; tanpa penanda ini onRestart melihat
+     * unlocked=false lalu membuka layar PIN lagi, dan PIN yang benar tidak
+     * pernah membuka form.
+     */
+    private var awaitingUnlock = false
+
+    private val unlockLauncher =
+        registerForActivityResult(
+            ActivityResultContracts.StartActivityForResult()
+        ) { result ->
+            awaitingUnlock = false
+
+            if (result.resultCode == RESULT_OK) {
+                unlocked = true
+                showConfigForm()
+            } else {
+                finish()
+            }
+        }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        // Rotasi layar membuat ulang activity; status terbuka dipertahankan.
+        unlocked =
+            savedInstanceState?.getBoolean(
+                KEY_UNLOCKED,
+                false
+            ) ?: false
+
+        awaitingUnlock =
+            savedInstanceState?.getBoolean(
+                KEY_AWAITING_UNLOCK,
+                false
+            ) ?: false
+
+        if (unlocked) {
+            showConfigForm()
+        } else if (awaitingUnlock) {
+            // Layar PIN masih terbuka (mis. layar diputar saat PIN diminta);
+            // hasilnya tetap dikirim ke instance ini, jadi jangan minta lagi.
+            setContentView(View(this))
+        } else {
+            requestUnlock()
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(
+            KEY_UNLOCKED,
+            unlocked
+        )
+        outState.putBoolean(
+            KEY_AWAITING_UNLOCK,
+            awaitingUnlock
+        )
+    }
+
+    override fun onStop() {
+        super.onStop()
+
+        if (!isChangingConfigurations && !internalNavigation) {
+            unlocked = false
+        }
+    }
+
+    override fun onRestart() {
+        super.onRestart()
+        internalNavigation = false
+
+        if (!unlocked && !awaitingUnlock) {
+            requestUnlock()
+        }
+    }
+
+    /**
+     * Meminta konfirmasi kunci layar HP sebelum form ditampilkan.
+     *
+     * HP tanpa kunci layar tidak bisa membuka konfigurasi sama sekali:
+     * tanpa kunci layar tidak ada yang bisa dikonfirmasi, dan membuka form
+     * begitu saja berarti celahnya tetap ada.
+     */
+    private fun requestUnlock() {
+
+        if (awaitingUnlock) return
+
+        // Sembunyikan form selama menunggu konfirmasi.
+        setContentView(
+            View(this)
+        )
+
+        val keyguard =
+            getSystemService(
+                KeyguardManager::class.java
+            )
+
+        if (keyguard == null || !keyguard.isDeviceSecure) {
+
+            AlertDialog.Builder(this)
+                .setTitle("Kunci layar diperlukan")
+                .setMessage(
+                    "Pasang PIN, pola, atau sandi di HP ini terlebih dahulu. " +
+                        "Konfigurasi forwarder hanya bisa dibuka setelah kunci layar dikonfirmasi."
+                )
+                .setCancelable(false)
+                .setPositiveButton("Tutup") { _, _ ->
+                    finish()
+                }
+                .show()
+
+            return
+        }
+
+        // createConfirmDeviceCredentialIntent deprecated sejak API 29, tapi
+        // masih berfungsi dan satu-satunya pilihan untuk minSdk 24 tanpa
+        // menambah dependency androidx.biometric.
+        @Suppress("DEPRECATION")
+        val intent =
+            keyguard.createConfirmDeviceCredentialIntent(
+                "Buka konfigurasi forwarder",
+                "Masukkan PIN, pola, atau sandi HP"
+            )
+
+        if (intent == null) {
+            finish()
+            return
+        }
+
+        awaitingUnlock = true
+        unlockLauncher.launch(intent)
+    }
+
+    private fun showConfigForm() {
         setContentView(R.layout.activity_main)
 
         /*
@@ -127,6 +285,21 @@ class MainActivity : AppCompatActivity() {
             ).show()
         }
 
+        /*
+         * Server URL, Device ID, dan Private Key hanya bisa diisi dari QR
+         * Kelola Perangkat — tidak bisa diketik. Mengetik URL lain adalah
+         * cara paling mudah mengalihkan seluruh OTP toko ke server lain
+         * (Finding 6).
+         */
+        listOf(
+            urlInput,
+            deviceIdInput,
+            privateKeyInput
+        ).forEach { input ->
+            input.keyListener = null
+            input.isFocusable = false
+        }
+
         // Tampilkan konfigurasi yang tersimpan ke dalam form
         urlInput.setText(resolvedUrl)
 
@@ -193,15 +366,17 @@ class MainActivity : AppCompatActivity() {
             /*
              * QR Code yang dibuat oleh website menggunakan format:
              *
-             * deviceId|privateKey
+             * deviceId|privateKey|serverUrl
              *
              * Contoh:
              *
-             * ANDROID-001|MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEH...
+             * ANDROID-001|MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEH...|https://<host>/dangerously-skip-login/ingest
              *
-             * Device ID dan private key digabungkan supaya operator
-             * tidak perlu memasukkan Device ID secara manual.
+             * Ketiganya digabungkan supaya operator tidak perlu
+             * mengetik apa pun: Server URL tidak bisa diisi manual.
              */
+            internalNavigation = true
+
             QRCodeScanner.scan(
                 activity = this,
 
@@ -212,31 +387,54 @@ class MainActivity : AppCompatActivity() {
                      *
                      * `|` digunakan sebagai separator karena karakter
                      * tersebut tidak termasuk dalam alphabet Base64
-                     * standar yang digunakan untuk private key.
-                     *
-                     * limit = 2 berarti String hanya dibagi menjadi
-                     * maksimal dua bagian:
+                     * private key, tidak boleh dipakai di Device ID
+                     * (ditolak portal), dan tidak muncul di URL ingest.
                      *
                      * bagian pertama -> Device ID
                      * bagian kedua  -> Private Key
-                     *
-                     * Dengan begitu, seluruh isi setelah separator
-                     * pertama tetap dianggap sebagai private key.
+                     * bagian ketiga -> Server URL
                      */
-                    val parts = scannedText.split(
-                        "|",
-                        limit = 2
-                    )
+                    val parts = scannedText.split("|")
 
                     /*
-                     * QR dianggap tidak valid apabila tidak menghasilkan
-                     * tepat dua bagian.
+                     * QR lama (Device ID|Private Key) tidak membawa
+                     * Server URL, dan URL tidak bisa diketik manual.
                      */
-                    if (parts.size != 2) {
+                    if (parts.size == 2) {
 
                         Toast.makeText(
                             this,
-                            "QR Code tidak valid. Format harus Device ID|Private Key.",
+                            "QR versi lama tanpa Server URL. Buat ulang device di Kelola Perangkat.",
+                            Toast.LENGTH_LONG
+                        ).show()
+
+                        return@scan
+                    }
+
+                    if (parts.size != 3) {
+
+                        Toast.makeText(
+                            this,
+                            "QR Code tidak valid. Format harus Device ID|Private Key|Server URL.",
+                            Toast.LENGTH_LONG
+                        ).show()
+
+                        return@scan
+                    }
+
+                    val scannedServerUrl =
+                        OtpNotificationListener.resolveIngestUrl(
+                            parts[2]
+                        )
+
+                    if (!OtpNotificationListener.isAllowedIngestUrl(
+                            scannedServerUrl
+                        )
+                    ) {
+
+                        Toast.makeText(
+                            this,
+                            "QR Code tidak valid. Server URL harus https://",
                             Toast.LENGTH_LONG
                         ).show()
 
@@ -284,9 +482,13 @@ class MainActivity : AppCompatActivity() {
                         scannedPrivateKey
                     )
 
+                    urlInput.setText(
+                        scannedServerUrl
+                    )
+
                     Toast.makeText(
                         this,
-                        "Device ID dan Private Key berhasil dibaca dari QR Code.",
+                        "Device ID, Private Key, dan Server URL berhasil dibaca dari QR Code. Tekan Save.",
                         Toast.LENGTH_SHORT
                     ).show()
                 },
@@ -382,13 +584,11 @@ class MainActivity : AppCompatActivity() {
             if (deviceId.isEmpty()) {
 
                 deviceIdInput.error =
-                    "Device ID wajib diisi"
-
-                deviceIdInput.requestFocus()
+                    "Scan QR Code dari Kelola Perangkat"
 
                 Toast.makeText(
                     this,
-                    "Error: Device ID wajib diisi.",
+                    "Error: Scan QR Code dari Kelola Perangkat terlebih dahulu.",
                     Toast.LENGTH_LONG
                 ).show()
 
@@ -408,13 +608,41 @@ class MainActivity : AppCompatActivity() {
             if (privateKey.isEmpty()) {
 
                 privateKeyInput.error =
-                    "Private Key wajib diisi"
-
-                privateKeyInput.requestFocus()
+                    "Scan QR Code dari Kelola Perangkat"
 
                 Toast.makeText(
                     this,
-                    "Error: Private Key wajib diisi.",
+                    "Error: Scan QR Code dari Kelola Perangkat terlebih dahulu.",
+                    Toast.LENGTH_LONG
+                ).show()
+
+                return@setOnClickListener
+            }
+
+            /*
+             * Server URL wajib https.
+             *
+             * Request ingest membawa isi pesan, kode OTP, dan signature
+             * device. Lewat http, siapa pun di jaringan yang sama bisa
+             * membacanya. Hanya https yang diterima
+             * (lihat OtpNotificationListener.isAllowedIngestUrl).
+             */
+            val resolvedServerUrl =
+                OtpNotificationListener.resolveIngestUrl(
+                    urlInput.text.toString()
+                )
+
+            if (!OtpNotificationListener.isAllowedIngestUrl(
+                    resolvedServerUrl
+                )
+            ) {
+
+                urlInput.error =
+                    "Server URL harus https:// — scan ulang QR Code"
+
+                Toast.makeText(
+                    this,
+                    "Error: Server URL tidak valid. Scan ulang QR Code dari Kelola Perangkat.",
                     Toast.LENGTH_LONG
                 ).show()
 
@@ -432,9 +660,7 @@ class MainActivity : AppCompatActivity() {
                 // Server endpoint yang digunakan untuk mengirim OTP
                 .putString(
                     "server_url",
-                    OtpNotificationListener.resolveIngestUrl(
-                        urlInput.text.toString()
-                    )
+                    resolvedServerUrl
                 )
 
                 // Nomor telepon yang digunakan pada SIM 1
@@ -509,6 +735,8 @@ class MainActivity : AppCompatActivity() {
              * Tanpa izin ini, NotificationListenerService tidak
              * dapat menerima callback ketika notifikasi masuk.
              */
+            internalNavigation = true
+
             startActivity(
                 Intent(
                     Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS
@@ -600,5 +828,10 @@ class MainActivity : AppCompatActivity() {
             else ->
                 "none"
         }
+    }
+
+    companion object {
+        private const val KEY_UNLOCKED = "unlocked"
+        private const val KEY_AWAITING_UNLOCK = "awaiting_unlock"
     }
 }

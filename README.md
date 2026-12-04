@@ -2,11 +2,13 @@
 
 Aplikasi Android berbasis `NotificationListenerService` yang bertugas menangkap notifikasi OTP yang masuk ke perangkat Android, baik dari WhatsApp, WhatsApp Business, maupun SMS, lalu meneruskannya ke Ingest Server terpusat.
 
+> Alur pemasangan, pairing, dan forwarding beserta diagram sequence: [docs/USER-FLOW.md](docs/USER-FLOW.md).
+
 ## Latar Belakang & Arsitektur
 
 WhatsApp dan SMS hanya menampilkan pesan OTP tertentu secara lengkap pada **primary device**. Karena itu, aplikasi ini menggunakan satu jalur: membaca notifikasi WhatsApp/SMS pada perangkat Android utama dan meneruskannya ke Ingest Server.
 
-Solusinya adalah menjadikan HP atau emulator Android yang kita kontrol sebagai **primary device**, lalu membaca OTP dari notifikasi perangkat tersebut.
+Solusinya adalah menjadikan HP Android fisik yang kita kontrol sebagai **primary device**, lalu membaca OTP dari notifikasi perangkat tersebut.
 
 ```text
 ┌─ Android device (primary device) ────────────────┐
@@ -136,33 +138,16 @@ Server URL harus menunjuk ke endpoint:
 /dangerously-skip-login/ingest
 ```
 
-Contoh HTTP untuk testing di jaringan lokal:
-
-```text
-http://192.168.1.10:3000/dangerously-skip-login/ingest
-```
-
-Contoh HTTPS untuk server produksi:
+Server URL **wajib HTTPS**:
 
 ```text
 https://otp.example.com/dangerously-skip-login/ingest
 ```
 
-Berkat konfigurasi Network Security, HTTP dapat digunakan untuk testing di jaringan lokal.
-
-> Untuk production, gunakan HTTPS.
-
-### Android Emulator
-
-Jangan menggunakan:
-
-```text
-http://10.0.2.2:3000
-```
-
-pada HP fisik.
-
-`10.0.2.2` adalah alamat khusus Android Emulator AVD untuk mengakses `localhost` komputer host.
+Aplikasi menolak URL `http://`, termasuk IP lokal seperti `http://192.168.1.10:3000`.
+Request ingest membawa isi pesan dan kode OTP; lewat HTTP, siapa pun di jaringan yang
+sama bisa membacanya. Tidak ada pengecualian, termasuk build debug dan emulator:
+untuk pengembangan, pakai backend yang sudah https.
 
 ---
 
@@ -332,37 +317,10 @@ Untuk production:
 
 Android tidak dapat menjalankan dua akun WhatsApp independen dalam satu instance dengan cara yang sama seperti dua device terpisah.
 
-Untuk skala besar, misalnya puluhan nomor, gunakan **redroid** (Android di Docker) pada server Linux.
+Setiap nomor dijalankan di **HP fisik** sendiri. Menjalankan Android di dalam container tidak
+didukung dan tidak boleh di-deploy.
 
-Arsitektur:
-
-```text
-Linux Server
-│
-├── redroid instance 1
-│   └── WhatsApp + OTP Forwarder
-│
-├── redroid instance 2
-│   └── WhatsApp + OTP Forwarder
-│
-├── redroid instance 3
-│   └── WhatsApp + OTP Forwarder
-│
-└── ...
-        │
-        ▼
-   OTP Webportal
-```
-
-Aplikasi forwarder dan ingest server tidak perlu diubah secara fundamental. Setiap Android instance tetap mempunyai Device ID dan key pair masing-masing.
-
-Lihat:
-
-```text
-docs/redroid-server-setup.md
-```
-
-untuk konfigurasi redroid.
+Setiap HP mempunyai Device ID dan key pair masing-masing, didaftarkan lewat Kelola Perangkat.
 
 ---
 
@@ -371,6 +329,9 @@ untuk konfigurasi redroid.
 ```text
 whatapp-otp/
 
+├── docs/
+│   └── USER-FLOW.md   ← alur penggunaan + diagram sequence
+│
 ├── android-forwarder/
 │   ├── app/
 │   │   ├── src/main/
@@ -390,9 +351,6 @@ whatapp-otp/
 │   │   └── build.gradle
 │   │
 │   └── README.md
-│
-├── docs/
-│   └── redroid-server-setup.md
 │
 └── README.md
 ```

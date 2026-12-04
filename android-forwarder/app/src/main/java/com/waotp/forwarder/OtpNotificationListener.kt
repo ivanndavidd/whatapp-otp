@@ -1,6 +1,7 @@
 package com.waotp.forwarder
 
 import android.app.Notification
+import android.content.Context
 import android.os.Build
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
@@ -8,6 +9,7 @@ import android.util.Log
 import org.json.JSONObject
 import java.io.OutputStream
 import java.net.HttpURLConnection
+import java.net.URI
 import java.net.URL
 import java.security.KeyFactory
 import java.security.PrivateKey
@@ -121,6 +123,17 @@ class OtpNotificationListener : NotificationListenerService() {
         val serverUrl = resolveIngestUrl(storedUrl)
 
         if (serverUrl.isEmpty()) return
+
+        // Diperiksa lagi di sini, bukan hanya di layar konfigurasi: nilai lama
+        // yang tersimpan sebelum aturan https, atau prefs yang diubah lewat ADB,
+        // tidak pernah melewati validasi di MainActivity.
+        if (!isAllowedIngestUrl(serverUrl)) {
+            Log.w(
+                TAG,
+                "Forward dibatalkan: Server URL bukan https"
+            )
+            return
+        }
 
         // DEVICE CREDENTIAL
         val deviceId =
@@ -281,7 +294,7 @@ class OtpNotificationListener : NotificationListenerService() {
 
                 Log.d(
                     TAG,
-                    "Forwarded → HTTP $code | Device: $deviceId | Phone: $matchedPhone"
+                    "Forwarded → HTTP $code | Device: $deviceId | Phone: ${maskPhone(matchedPhone)}"
                 )
                 conn.disconnect()
             } catch (e: Exception) {
@@ -292,6 +305,25 @@ class OtpNotificationListener : NotificationListenerService() {
                 )
             }
         }
+    }
+
+    /**
+     * Menyamarkan nomor HP sebelum ditulis ke logcat.
+     *
+     * Logcat bisa dibaca lewat USB debugging dan ikut masuk ke bug report,
+     * jadi nomor lengkap tidak boleh muncul di sana. Empat digit awal dan
+     * tiga digit akhir cukup untuk membedakan SIM saat debugging.
+     *
+     * Contoh: 081234567890 → 0812*****890
+     */
+    private fun maskPhone(phone: String): String {
+        if (phone.length <= 7) {
+            return "*".repeat(phone.length)
+        }
+
+        return phone.take(4) +
+            "*".repeat(phone.length - 7) +
+            phone.takeLast(3)
     }
 
     private fun buildCanonicalData(
@@ -370,7 +402,7 @@ class OtpNotificationListener : NotificationListenerService() {
          * Webportal berada di belakang Apps Gateway, dan gateway mewajibkan
          * login untuk semua path KECUALI yang berada di bawah prefix
          * `/dangerously-skip-login/`. Forwarder ini tidak memegang sesi
-         * gateway — bekalnya hanya header `x-ingest-token` — sehingga POST ke
+         * gateway — bekalnya hanya signature ECDSA per device — sehingga POST ke
          * path lama `/ingest` akan dibelokkan ke halaman login gateway dan
          * tidak pernah sampai ke server.
          */
@@ -394,6 +426,24 @@ class OtpNotificationListener : NotificationListenerService() {
          * jadi memeriksa path lama lebih dulu akan menghasilkan
          * `/dangerously-skip-login/dangerously-skip-login/ingest`.
          */
+        /**
+         * Server URL hanya diterima bila https, tanpa pengecualian —
+         * termasuk build debug dan host lokal.
+         */
+        fun isAllowedIngestUrl(
+            url: String
+        ): Boolean {
+            val uri =
+                try {
+                    URI(url)
+                } catch (e: Exception) {
+                    return false
+                }
+
+            return uri.scheme?.lowercase() == "https" &&
+                !uri.host.isNullOrEmpty()
+        }
+
         fun resolveIngestUrl(
             rawUrl: String
         ): String {
