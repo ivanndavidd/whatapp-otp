@@ -402,7 +402,7 @@ class OtpNotificationListener : NotificationListenerService() {
          * Webportal berada di belakang Apps Gateway, dan gateway mewajibkan
          * login untuk semua path KECUALI yang berada di bawah prefix
          * `/dangerously-skip-login/`. Forwarder ini tidak memegang sesi
-         * gateway — bekalnya hanya header `x-ingest-token` — sehingga POST ke
+         * gateway — bekalnya hanya signature ECDSA per device — sehingga POST ke
          * path lama `/ingest` akan dibelokkan ke halaman login gateway dan
          * tidak pernah sampai ke server.
          */
